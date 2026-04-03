@@ -74,7 +74,40 @@ body {
 .team-btn.blue { background: #1e3a5f; }
 .team-btn.spec { background: #374151; }
 
-#startWrap { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+#startWrap { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+
+#matchSettings {
+  background: #111827;
+  border: 1px solid #374151;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.85rem;
+  color: #d1d5db;
+}
+
+.settings-row input {
+  width: 70px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #4b5563;
+  background: #1f2937;
+  color: #fff;
+  font-size: 0.85rem;
+  text-align: center;
+  outline: none;
+}
+.settings-row input:focus { border-color: #6366f1; }
+.settings-unit { color: #6b7280; font-size: 0.75rem; }
 
 #btnStart {
   width: 100%;
@@ -157,6 +190,7 @@ body {
 .score-red  { color: #ef4444; }
 .score-blue { color: #3b82f6; }
 .score-sep  { color: #9ca3af; }
+.match-timer { color: #d1d5db; font-size: 1.2rem; font-weight: 700; letter-spacing: 1px; }
 
 #goalOverlay {
   position: absolute;
@@ -170,6 +204,42 @@ body {
   pointer-events: none;
   z-index: 20;
   display: none;
+}
+
+#matchEndOverlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.7);
+  z-index: 30;
+}
+
+.match-end-box {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.match-end-title {
+  font-size: 3.5rem;
+  font-weight: 900;
+  letter-spacing: 4px;
+  text-shadow: 0 0 30px currentColor, 2px 2px 8px #000;
+}
+
+.match-end-score {
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.match-end-sub {
+  font-size: 1rem;
+  color: #9ca3af;
+  letter-spacing: 1px;
 }
 
 /* ── Chat ───────────────────────────────────────────────── */

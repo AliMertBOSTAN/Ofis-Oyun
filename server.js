@@ -48,6 +48,9 @@ const lobby = {
   phase: 'lobby',
   goalCooldown: 0,
   currentTick: 0,
+  hostId: null,
+  settings: { timeLimit: 5, goalLimit: 3 },
+  matchTicks: 0,
 };
 
 function makePlayer(id, name, team) {
@@ -277,6 +280,9 @@ function checkGoal() {
 }
 
 function buildState() {
+  const timeLeft = lobby.settings.timeLimit > 0
+    ? Math.max(0, lobby.settings.timeLimit * 60 - Math.floor(lobby.matchTicks / C.TICK_RATE))
+    : null;
   return {
     players: [...lobby.players.values()].map(p => ({
       id:            p.id,
@@ -287,19 +293,47 @@ function buildState() {
       powerCharge:   p.powerCharge / C.MAX_POWER_CHARGE,
       dashCooldown:  p.dashCooldown / C.DASH_COOLDOWN,
     })),
-    ball:  { x: lobby.ball.x, y: lobby.ball.y },
-    score: { ...lobby.score },
-    phase: lobby.phase,
+    ball:     { x: lobby.ball.x, y: lobby.ball.y },
+    score:    { ...lobby.score },
+    phase:    lobby.phase,
+    hostId:   lobby.hostId,
+    settings: { ...lobby.settings },
+    timeLeft,
   };
+}
+
+function endMatch() {
+  const { red, blue } = lobby.score;
+  const winner = red > blue ? 'red' : blue > red ? 'blue' : 'draw';
+  lobby.phase = 'match_end';
+  io.emit('match_end', { winner, score: { ...lobby.score } });
+  io.emit('game_state', buildState());
+  setTimeout(() => {
+    lobby.phase = 'lobby';
+    lobby.score = { red: 0, blue: 0 };
+    lobby.matchTicks = 0;
+    resetPositions();
+    io.emit('game_state', buildState());
+  }, 5000);
 }
 
 // ─── Game Loop ────────────────────────────────────────────────────────────────
 setInterval(() => {
   lobby.currentTick++;
 
+  if (lobby.phase === 'match_end') {
+    io.emit('game_state', buildState());
+    return;
+  }
+
   if (lobby.phase === 'goal') {
     lobby.goalCooldown--;
     if (lobby.goalCooldown <= 0) {
+      if (lobby.settings.goalLimit > 0 &&
+          (lobby.score.red >= lobby.settings.goalLimit || lobby.score.blue >= lobby.settings.goalLimit)) {
+        endMatch();
+        return;
+      }
       resetPositions();
       lobby.phase = 'playing';
     }
@@ -310,6 +344,15 @@ setInterval(() => {
   if (lobby.phase !== 'playing') {
     io.emit('game_state', buildState());
     return;
+  }
+
+  lobby.matchTicks++;
+  if (lobby.settings.timeLimit > 0) {
+    const limitTicks = lobby.settings.timeLimit * 60 * C.TICK_RATE;
+    if (lobby.matchTicks >= limitTicks) {
+      endMatch();
+      return;
+    }
   }
 
   const active = [...lobby.players.values()].filter(p => p.team !== 'spectator');
@@ -373,6 +416,10 @@ io.on('connection', (socket) => {
     const player = makePlayer(socket.id, trimmed, team);
     lobby.players.set(socket.id, player);
 
+    if (lobby.hostId === null) {
+      lobby.hostId = socket.id;
+    }
+
     socket.emit('join_ack', { success: true, playerId: socket.id });
     io.emit('player_joined', { id: socket.id, name: trimmed, team });
     io.emit('game_state', buildState());
@@ -391,7 +438,8 @@ io.on('connection', (socket) => {
     };
   });
 
-  socket.on('start_game', () => {
+  socket.on('start_game', ({ timeLimit, goalLimit } = {}) => {
+    if (socket.id !== lobby.hostId) return;
     if (lobby.phase !== 'lobby') return;
     const redCount  = [...lobby.players.values()].filter(p => p.team === 'red').length;
     const blueCount = [...lobby.players.values()].filter(p => p.team === 'blue').length;
@@ -399,6 +447,9 @@ io.on('connection', (socket) => {
       socket.emit('start_error', 'Her takımda en az 1 oyuncu olmalı!');
       return;
     }
+    lobby.settings.timeLimit = Math.max(0, parseInt(timeLimit) || 0);
+    lobby.settings.goalLimit = Math.max(0, parseInt(goalLimit) || 0);
+    lobby.matchTicks = 0;
     resetPositions();
     lobby.phase = 'playing';
     io.emit('game_state', buildState());
@@ -414,7 +465,14 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     console.log(`[-] Disconnected: ${socket.id}`);
+    const wasHost = lobby.hostId === socket.id;
     lobby.players.delete(socket.id);
+    if (wasHost) {
+      const remaining = [...lobby.players.keys()];
+      lobby.hostId = remaining.length > 0
+        ? remaining[Math.floor(Math.random() * remaining.length)]
+        : null;
+    }
     io.emit('player_left', { id: socket.id });
     io.emit('game_state', buildState());
   });

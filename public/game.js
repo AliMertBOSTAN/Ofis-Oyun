@@ -29,14 +29,21 @@ const btnSpec    = document.getElementById('btnSpectator');
 const btnStart   = document.getElementById('btnStart');
 const startHint  = document.getElementById('startHint');
 const playerList = document.getElementById('playerList');
-const scoreRed   = document.getElementById('scoreRed');
-const scoreBlue  = document.getElementById('scoreBlue');
-const goalOverlay = document.getElementById('goalOverlay');
-const chatInput   = document.getElementById('chatInput');
-const chatMessages = document.getElementById('chatMessages');
+const scoreRed      = document.getElementById('scoreRed');
+const scoreBlue     = document.getElementById('scoreBlue');
+const matchTimer    = document.getElementById('matchTimer');
+const goalOverlay   = document.getElementById('goalOverlay');
+const matchEndOverlay = document.getElementById('matchEndOverlay');
+const matchSettings = document.getElementById('matchSettings');
+const timeLimitInput = document.getElementById('timeLimitInput');
+const goalLimitInput = document.getElementById('goalLimitInput');
+const chatInput     = document.getElementById('chatInput');
+const chatMessages  = document.getElementById('chatMessages');
 
 let selectedTeam = null;
 let lobbyPlayers = {}; // id → {name, team}
+let amIHost = false;
+let hostPlayerId = null;
 
 function selectTeam(team) {
   selectedTeam = team;
@@ -57,7 +64,10 @@ btnSpec.addEventListener('click', () => selectTeam('spectator'));
 });
 
 btnStart.addEventListener('click', () => {
-  socket.emit('start_game');
+  socket.emit('start_game', {
+    timeLimit: parseInt(timeLimitInput.value) || 0,
+    goalLimit: parseInt(goalLimitInput.value) || 0,
+  });
 });
 
 function joinGame() {
@@ -69,19 +79,31 @@ function joinGame() {
 function updateLobbyList() {
   playerList.innerHTML = '';
   const counts = { red: 0, blue: 0, spectator: 0 };
-  Object.values(lobbyPlayers).forEach(p => {
+  Object.entries(lobbyPlayers).forEach(([id, p]) => {
     const li = document.createElement('li');
     li.className = p.team;
-    const label = p.team === 'red' ? '🔴' : p.team === 'blue' ? '🔵' : '👁';
-    li.textContent = `${label} ${p.name}`;
+    const teamIcon = p.team === 'red' ? '🔴' : p.team === 'blue' ? '🔵' : '👁';
+    const hostIcon = id === hostPlayerId ? ' 👑' : '';
+    li.textContent = `${teamIcon} ${p.name}${hostIcon}`;
     playerList.appendChild(li);
     counts[p.team]++;
   });
   const canStart = counts.red >= 1 && counts.blue >= 1;
+
+  // Sadece host görebilir/kullanabilir
+  btnStart.style.display    = amIHost ? '' : 'none';
+  matchSettings.style.display = amIHost ? '' : 'none';
   btnStart.disabled = !canStart;
-  startHint.textContent = canStart
-    ? 'Hazır! Oyunu başlatabilirsin.'
-    : 'Her takımda en az 1 oyuncu gerekli';
+
+  if (!amIHost) {
+    startHint.textContent = hostPlayerId && lobbyPlayers[hostPlayerId]
+      ? `${lobbyPlayers[hostPlayerId].name} maçı başlatacak`
+      : 'Host bekleniyor...';
+  } else {
+    startHint.textContent = canStart
+      ? 'Hazır! Oyunu başlatabilirsin.'
+      : 'Her takımda en az 1 oyuncu gerekli';
+  }
 }
 
 // ─── Socket Events ────────────────────────────────────────────────────────────
@@ -118,20 +140,42 @@ socket.on('game_state', (state) => {
   }
   latestState = state;
 
+  // Host takibi
+  hostPlayerId = state.hostId;
+  amIHost = myPlayerId !== null && myPlayerId === state.hostId;
+
   // Sync lobby list from state
   lobbyPlayers = {};
   state.players.forEach(p => { lobbyPlayers[p.id] = { name: p.name, team: p.team }; });
   updateLobbyList();
 
-  // Switch screens
+  // Oyun başladı → oyun ekranına geç
   if (state.phase !== 'lobby' && joined && gameEl.style.display === 'none') {
     lobbyEl.style.display = 'none';
     gameEl.style.display  = 'flex';
     canvas.focus();
   }
 
+  // Maç bitti → lobiye dön
+  if (state.phase === 'lobby' && gameEl.style.display !== 'none') {
+    gameEl.style.display  = 'none';
+    lobbyEl.style.display = 'flex';
+    matchEndOverlay.style.display = 'none';
+    matchTimer.textContent = '';
+  }
+
   scoreRed.textContent  = state.score.red;
   scoreBlue.textContent = state.score.blue;
+
+  // Süre göstergesi
+  if (state.timeLeft !== null && state.phase === 'playing') {
+    const m = Math.floor(state.timeLeft / 60);
+    const s = state.timeLeft % 60;
+    matchTimer.textContent = `  ${m}:${String(s).padStart(2, '0')}`;
+    matchTimer.style.color = state.timeLeft <= 30 ? '#f87171' : '#d1d5db';
+  } else {
+    matchTimer.textContent = '';
+  }
 });
 
 let goalOverlayTimeout = null;
@@ -146,6 +190,20 @@ socket.on('goal', ({ scorer, score }) => {
 });
 
 socket.on('start_error', (msg) => alert(msg));
+
+socket.on('match_end', ({ winner, score }) => {
+  const winText = winner === 'red'  ? '🔴 Kırmızı Kazandı!'
+                : winner === 'blue' ? '🔵 Mavi Kazandı!'
+                : '🤝 Berabere!';
+  const color   = winner === 'red' ? '#ef4444' : winner === 'blue' ? '#3b82f6' : '#9ca3af';
+  matchEndOverlay.style.display = 'flex';
+  matchEndOverlay.style.color   = color;
+  matchEndOverlay.innerHTML = `<div class="match-end-box">
+    <div class="match-end-title">${winText}</div>
+    <div class="match-end-score">${score.red} — ${score.blue}</div>
+    <div class="match-end-sub">Lobi'ye dönülüyor...</div>
+  </div>`;
+});
 
 socket.on('chat', ({ name, team, message }) => {
   const div = document.createElement('div');

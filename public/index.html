@@ -24,6 +24,16 @@
       </div>
 
       <div id="startWrap">
+        <div id="matchSettings" style="display:none;">
+          <div class="settings-row">
+            <label>Süre <span class="settings-unit">(dk, 0=sınırsız)</span></label>
+            <input id="timeLimitInput" type="number" min="0" max="60" value="5" />
+          </div>
+          <div class="settings-row">
+            <label>Gol sınırı <span class="settings-unit">(0=sınırsız)</span></label>
+            <input id="goalLimitInput" type="number" min="0" max="30" value="3" />
+          </div>
+        </div>
         <button id="btnStart" disabled>▶ Oyunu Başlat</button>
         <p id="startHint" class="hint">Her takımda en az 1 oyuncu gerekli</p>
       </div>
@@ -47,9 +57,11 @@
       <span id="scoreRed"  class="score-red">0</span>
       <span class="score-sep"> — </span>
       <span id="scoreBlue" class="score-blue">0</span>
+      <span id="matchTimer" class="match-timer"></span>
     </div>
 
     <div id="goalOverlay"></div>
+    <div id="matchEndOverlay"></div>
 
     <div id="chatBox">
       <div id="chatMessages"></div>
