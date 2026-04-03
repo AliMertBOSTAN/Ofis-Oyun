@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Haxball II</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ── Lobby Screen ─────────────────────────────────────── -->
+  <div id="lobby">
+    <div class="lobby-card">
+      <h1>⚽ Haxball II</h1>
+
+      <div class="name-row">
+        <input id="nameInput" type="text" maxlength="20" placeholder="Adın..." autocomplete="off" />
+      </div>
+
+      <div class="team-buttons">
+        <button id="btnRed"       class="team-btn red">🔴 Kırmızı</button>
+        <button id="btnBlue"      class="team-btn blue">🔵 Mavi</button>
+        <button id="btnSpectator" class="team-btn spec">👁 İzleyici</button>
+      </div>
+
+      <div id="startWrap">
+        <button id="btnStart" disabled>▶ Oyunu Başlat</button>
+        <p id="startHint" class="hint">Her takımda en az 1 oyuncu gerekli</p>
+      </div>
+
+      <div class="controls-hint">
+        <b>Kontroller:</b> WASD / Yön tuşları &nbsp;|&nbsp;
+        <b>Şut:</b> Space (basılı tut) &nbsp;|&nbsp;
+        <b>Dash:</b> Shift + yön (5s bekleme)
+      </div>
+
+      <div id="lobbyList">
+        <h3>Lobidekiler</h3>
+        <ul id="playerList"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Game Screen ──────────────────────────────────────── -->
+  <div id="game" style="display:none;">
+    <div id="scoreboard">
+      <span id="scoreRed"  class="score-red">0</span>
+      <span class="score-sep"> — </span>
+      <span id="scoreBlue" class="score-blue">0</span>
+    </div>
+
+    <div id="goalOverlay"></div>
+
+    <div id="chatBox">
+      <div id="chatMessages"></div>
+      <div class="chat-input-row">
+        <input id="chatInput" type="text" maxlength="150" placeholder="Mesaj..." autocomplete="off" />
+      </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
