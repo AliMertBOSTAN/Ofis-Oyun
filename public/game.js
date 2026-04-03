@@ -354,6 +354,20 @@ function drawGoal(side) {
   ctx.lineWidth = 2;
   ctx.fillRect(gx, gy, gd, gh);
   ctx.strokeRect(gx, gy, gd, gh);
+
+  // Kale direkleri (saha çizgisindeki köşeler)
+  const postR = sr(5);
+  const postX = side === 'left' ? sx(0) : sx(config.field.width);
+  const postColor = side === 'left' ? '#ef4444' : '#3b82f6';
+  [sy(goalTopWorld), sy(goalBotWorld)].forEach(py => {
+    ctx.beginPath();
+    ctx.arc(postX, py, postR, 0, Math.PI * 2);
+    ctx.fillStyle = postColor;
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  });
 }
 
 function drawPlayer(p) {

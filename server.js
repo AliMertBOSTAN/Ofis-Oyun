@@ -167,6 +167,36 @@ function applyPlayerFriction(player) {
   player.vy *= C.PLAYER_FRICTION;
 }
 
+function postCollidePlayer(player) {
+  const pr = C.PLAYER_RADIUS;
+  const postR = 5; // görsel ile aynı boyut
+  const minDist = pr + postR;
+  const goalTop    = (C.FIELD_HEIGHT - C.GOAL_WIDTH) / 2;
+  const goalBottom = (C.FIELD_HEIGHT + C.GOAL_WIDTH) / 2;
+  const posts = [
+    { x: 0,             y: goalTop    },
+    { x: 0,             y: goalBottom },
+    { x: C.FIELD_WIDTH, y: goalTop    },
+    { x: C.FIELD_WIDTH, y: goalBottom },
+  ];
+  for (const post of posts) {
+    const dx = player.x - post.x;
+    const dy = player.y - post.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < minDist && dist > 0.001) {
+      const nx = dx / dist;
+      const ny = dy / dist;
+      player.x = post.x + nx * minDist;
+      player.y = post.y + ny * minDist;
+      const dot = player.vx * nx + player.vy * ny;
+      if (dot < 0) {
+        player.vx -= (1 + C.WALL_RESTITUTION) * dot * nx;
+        player.vy -= (1 + C.WALL_RESTITUTION) * dot * ny;
+      }
+    }
+  }
+}
+
 function wallCollidePlayer(player) {
   const r = C.PLAYER_RADIUS;
   const m = C.PLAYER_BOUNDARY_MARGIN;
@@ -199,6 +229,36 @@ function handleBallCollision(player) {
     if (dot < 0) {
       ball.vx -= (1 + C.WALL_RESTITUTION) * dot * nx;
       ball.vy -= (1 + C.WALL_RESTITUTION) * dot * ny;
+    }
+  }
+}
+
+function postCollideBall() {
+  const ball = lobby.ball;
+  const postR = 5;
+  const minDist = C.BALL_RADIUS + postR;
+  const goalTop    = (C.FIELD_HEIGHT - C.GOAL_WIDTH) / 2;
+  const goalBottom = (C.FIELD_HEIGHT + C.GOAL_WIDTH) / 2;
+  const posts = [
+    { x: 0,             y: goalTop    },
+    { x: 0,             y: goalBottom },
+    { x: C.FIELD_WIDTH, y: goalTop    },
+    { x: C.FIELD_WIDTH, y: goalBottom },
+  ];
+  for (const post of posts) {
+    const dx = ball.x - post.x;
+    const dy = ball.y - post.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < minDist && dist > 0.001) {
+      const nx = dx / dist;
+      const ny = dy / dist;
+      ball.x = post.x + nx * minDist;
+      ball.y = post.y + ny * minDist;
+      const dot = ball.vx * nx + ball.vy * ny;
+      if (dot < 0) {
+        ball.vx -= (1 + C.WALL_RESTITUTION) * dot * nx;
+        ball.vy -= (1 + C.WALL_RESTITUTION) * dot * ny;
+      }
     }
   }
 }
@@ -265,9 +325,10 @@ function checkGoal() {
   const goalBottom = (C.FIELD_HEIGHT + C.GOAL_WIDTH) / 2;
 
   let scorer = null;
-  if (ball.x < 0 && ball.y > goalTop && ball.y < goalBottom) {
+  const r = C.BALL_RADIUS;
+  if (ball.x + r < 0 && ball.y > goalTop && ball.y < goalBottom) {
     scorer = 'blue';
-  } else if (ball.x > C.FIELD_WIDTH && ball.y > goalTop && ball.y < goalBottom) {
+  } else if (ball.x - r > C.FIELD_WIDTH && ball.y > goalTop && ball.y < goalBottom) {
     scorer = 'red';
   }
 
@@ -363,6 +424,7 @@ setInterval(() => {
     player.x += player.vx;
     player.y += player.vy;
     wallCollidePlayer(player);
+    postCollidePlayer(player);
     applyPlayerFriction(player);
     handleBallCollision(player);
   }
@@ -377,6 +439,7 @@ setInterval(() => {
     lobby.ball.x += lobby.ball.vx / SUBSTEPS;
     lobby.ball.y += lobby.ball.vy / SUBSTEPS;
     wallCollideBall();
+    postCollideBall();
     for (const player of active) {
       handleBallCollision(player);
     }
