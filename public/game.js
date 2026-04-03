@@ -52,14 +52,17 @@ function selectTeam(team) {
   btnSpec.classList.toggle('selected', team === 'spectator');
 }
 
-btnRed.addEventListener('click',  () => selectTeam('red'));
-btnBlue.addEventListener('click', () => selectTeam('blue'));
-btnSpec.addEventListener('click', () => selectTeam('spectator'));
-
 [btnRed, btnBlue, btnSpec].forEach(btn => {
   btn.addEventListener('click', () => {
     if (!nameInput.value.trim()) { nameInput.focus(); return; }
-    if (!joined) joinGame();
+    const team = btn === btnRed ? 'red' : btn === btnBlue ? 'blue' : 'spectator';
+    selectTeam(team);
+    if (!joined) {
+      joinGame();
+    } else {
+      myTeam = team;
+      socket.emit('change_team', { team });
+    }
   });
 });
 
@@ -117,9 +120,7 @@ socket.on('join_ack', ({ success, playerId, reason }) => {
   myPlayerId = playerId;
   myTeam = selectedTeam;
   joined = true;
-  // Disable name/team buttons
   nameInput.disabled = true;
-  [btnRed, btnBlue, btnSpec].forEach(b => b.disabled = true);
 });
 
 socket.on('player_joined', ({ id, name, team }) => {

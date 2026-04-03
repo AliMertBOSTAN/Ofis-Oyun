@@ -606,6 +606,15 @@ io.on('connection', (socket) => {
     io.emit('game_state', buildState());
   });
 
+  socket.on('change_team', ({ team }) => {
+    if (!['red', 'blue', 'spectator'].includes(team)) return;
+    if (lobby.phase !== 'lobby') return;
+    const player = lobby.players.get(socket.id);
+    if (!player) return;
+    player.team = team;
+    io.emit('game_state', buildState());
+  });
+
   socket.on('input', (inp) => {
     const player = lobby.players.get(socket.id);
     if (!player || player.team === 'spectator') return;
