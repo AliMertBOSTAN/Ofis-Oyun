@@ -221,6 +221,12 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  background: rgba(17,24,39,0.95);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 16px;
+  padding: 28px 36px;
+  min-width: 420px;
+  max-width: 90vw;
 }
 
 .match-end-title {
@@ -241,6 +247,44 @@ body {
   color: #9ca3af;
   letter-spacing: 1px;
 }
+
+.leaderboard {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  color: #e5e7eb;
+}
+
+.leaderboard thead tr {
+  border-bottom: 1px solid #374151;
+  color: #9ca3af;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.leaderboard th, .leaderboard td {
+  padding: 6px 10px;
+  text-align: center;
+}
+
+.leaderboard th:nth-child(2),
+.leaderboard td.lb-name {
+  text-align: left;
+}
+
+.leaderboard tbody tr {
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+
+.leaderboard tbody tr:first-child td {
+  font-weight: 700;
+}
+
+.lb-rank { font-size: 1.1rem; width: 36px; }
+.lb-name { font-weight: 600; max-width: 120px; }
+.lb-rating { font-weight: 700; font-size: 1.05rem; color: #fbbf24; }
+.lb-og { font-size: 0.78rem; color: #f87171; }
 
 /* ── Chat ───────────────────────────────────────────────── */
 #chatBox {

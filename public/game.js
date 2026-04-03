@@ -8,7 +8,7 @@ let myTeam = null;
 let latestState = null;
 let joined = false;
 
-const keys = { up: false, down: false, left: false, right: false, space: false, shift: false };
+const keys = { up: false, down: false, left: false, right: false, space: false, shift: false, kick: false };
 
 // Canvas
 const canvas = document.getElementById('gameCanvas');
@@ -191,16 +191,36 @@ socket.on('goal', ({ scorer, score }) => {
 
 socket.on('start_error', (msg) => alert(msg));
 
-socket.on('match_end', ({ winner, score }) => {
+socket.on('match_end', ({ winner, score, leaderboard }) => {
   const winText = winner === 'red'  ? '🔴 Kırmızı Kazandı!'
                 : winner === 'blue' ? '🔵 Mavi Kazandı!'
                 : '🤝 Berabere!';
-  const color   = winner === 'red' ? '#ef4444' : winner === 'blue' ? '#3b82f6' : '#9ca3af';
+  const winColor = winner === 'red' ? '#ef4444' : winner === 'blue' ? '#3b82f6' : '#9ca3af';
+
+  const rows = (leaderboard || []).map((p, i) => {
+    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
+    const teamColor = p.team === 'red' ? '#fca5a5' : '#93c5fd';
+    const ownGoalText = p.ownGoals > 0 ? ` <span class="lb-og">(${p.ownGoals} kendi)</span>` : '';
+    return `<tr>
+      <td class="lb-rank">${medal}</td>
+      <td class="lb-name" style="color:${teamColor}">${p.name}</td>
+      <td class="lb-rating">${p.rating.toFixed(1)}</td>
+      <td>${p.goals}${ownGoalText}</td>
+      <td>${p.passes}</td>
+      <td>${p.shots}</td>
+    </tr>`;
+  }).join('');
+
   matchEndOverlay.style.display = 'flex';
-  matchEndOverlay.style.color   = color;
   matchEndOverlay.innerHTML = `<div class="match-end-box">
-    <div class="match-end-title">${winText}</div>
+    <div class="match-end-title" style="color:${winColor}">${winText}</div>
     <div class="match-end-score">${score.red} — ${score.blue}</div>
+    <table class="leaderboard">
+      <thead><tr>
+        <th></th><th>Oyuncu</th><th>Puan</th><th>Gol</th><th>Pas</th><th>Şut</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
     <div class="match-end-sub">Lobi'ye dönülüyor...</div>
   </div>`;
 });
@@ -223,6 +243,7 @@ const KEY_MAP = {
   ArrowRight: 'right', KeyD: 'right',
   Space: 'space',
   ShiftLeft: 'shift', ShiftRight: 'shift',
+  KeyX: 'kick',
 };
 
 window.addEventListener('keydown', (e) => {

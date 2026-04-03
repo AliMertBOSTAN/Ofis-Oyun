@@ -51,7 +51,12 @@ const lobby = {
   hostId: null,
   settings: { timeLimit: 5, goalLimit: 3 },
   matchTicks: 0,
+  lastToucher: null, // socket id of last player to touch ball
 };
+
+function addRating(player, delta) {
+  player.rating = Math.max(0, Math.min(10, player.rating + delta));
+}
 
 function makePlayer(id, name, team) {
   const pos = spawnPosition(team, lobby.players);
@@ -63,10 +68,19 @@ function makePlayer(id, name, team) {
     y: pos.y,
     vx: 0,
     vy: 0,
-    input: { up: false, down: false, left: false, right: false, space: false, shift: false },
+    input: { up: false, down: false, left: false, right: false, space: false, shift: false, kick: false },
     powerCharge: 0,
     dashCooldown: 0,
-    };
+    kickPrev: false,
+    // stats
+    rating: 5.0,
+    goals: 0,
+    ownGoals: 0,
+    passes: 0,
+    shots: 0,
+    noTouchTicks: 0,
+    lastContactTick: -1,
+  };
 }
 
 function spawnPosition(team, players) {
@@ -102,6 +116,20 @@ function resetPositions() {
 
   placeTeam('red',  redPlayers,  C.FIELD_WIDTH * 0.25);
   placeTeam('blue', bluePlayers, C.FIELD_WIDTH * 0.75);
+  lobby.lastToucher = null;
+}
+
+function resetMatchStats() {
+  [...lobby.players.values()].forEach(p => {
+    p.rating = 5.0;
+    p.goals = 0;
+    p.ownGoals = 0;
+    p.passes = 0;
+    p.shots = 0;
+    p.noTouchTicks = 0;
+    p.lastContactTick = -1;
+  });
+  lobby.lastToucher = null;
 }
 
 // ─── Physics ──────────────────────────────────────────────────────────────────
@@ -124,6 +152,12 @@ function applyInput(player) {
     player.powerCharge = 0;
   }
 
+  // Düz Şut (X tuşu) — basıldığı tick'te bir kez tetiklenir
+  if (inp.kick && !player.kickPrev) {
+    triggerKick(player);
+  }
+  player.kickPrev = !!inp.kick;
+
   // Dash
   if (inp.shift) {
     if (player.dashCooldown === 0) {
@@ -142,6 +176,22 @@ function applyInput(player) {
   if (player.dashCooldown > 0) player.dashCooldown--;
 }
 
+function triggerKick(player) {
+  const ball = lobby.ball;
+  const dx = ball.x - player.x;
+  const dy = ball.y - player.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  if (dist > C.KICK_RADIUS * 1.8) return;
+  const nx = dx / dist;
+  const ny = dy / dist;
+  ball.vx += nx * C.KICK_FORCE;
+  ball.vy += ny * C.KICK_FORCE;
+  player.shots++;
+  addRating(player, 0.3);
+  lobby.lastToucher = player.id;
+  player.noTouchTicks = 0;
+}
+
 function triggerPowerShot(player) {
   const ball = lobby.ball;
   const dx = ball.x - player.x;
@@ -152,6 +202,13 @@ function triggerPowerShot(player) {
   const force = C.POWER_SHOT_BASE * ratio;
   ball.vx += (dx / dist) * force;
   ball.vy += (dy / dist) * force;
+  // Şut puanı: şarj oranına göre 0.3-1.0 arası
+  if (ratio > 0.1) {
+    player.shots++;
+    addRating(player, 0.3 + ratio * 0.7);
+    lobby.lastToucher = player.id;
+    player.noTouchTicks = 0;
+  }
 }
 
 function clampSpeed(player) {
@@ -218,6 +275,30 @@ function handleBallCollision(player) {
     // Positional separation: push ball out of overlap
     ball.x += nx * (minDist - dist);
     ball.y += ny * (minDist - dist);
+
+    // Temas istatistikleri — tikde bir kez işle
+    if (player.lastContactTick !== lobby.currentTick) {
+      player.lastContactTick = lobby.currentTick;
+      player.noTouchTicks = 0;
+
+      if (lobby.lastToucher !== null && lobby.lastToucher !== player.id) {
+        const prev = lobby.players.get(lobby.lastToucher);
+        if (prev && prev.team !== 'spectator') {
+          if (prev.team === player.team) {
+            // Başarılı pas
+            prev.passes++;
+            addRating(prev, 1.0);
+          } else {
+            // Rakip topa dokundu — önceki oyuncu eksi
+            addRating(prev, -0.5);
+          }
+        }
+      }
+      lobby.lastToucher = player.id;
+      // Top ayağında tutma — küçük bonus
+      addRating(player, 0.05 / C.TICK_RATE);
+    }
+
     // Oyuncunun topa doğru olan hız bileşenini topa aktar (duruyorken de iyi hissettirir)
     const playerDot = player.vx * nx + player.vy * ny;
     if (playerDot > 0) {
@@ -334,9 +415,23 @@ function checkGoal() {
 
   if (scorer) {
     lobby.score[scorer]++;
+    // Maç bitiren gol mü?
+    const isWinningGoal = lobby.settings.goalLimit > 0 &&
+      lobby.score[scorer] >= lobby.settings.goalLimit;
+    // Gol/kendi kalesi istatistikleri
+    const lastP = lobby.players.get(lobby.lastToucher);
+    if (lastP && lastP.team !== 'spectator') {
+      if (lastP.team === scorer) {
+        lastP.goals++;
+        addRating(lastP, isWinningGoal ? 4.0 : 2.0);
+      } else {
+        lastP.ownGoals++;
+        addRating(lastP, -2.0);
+      }
+    }
     lobby.phase = 'goal';
     lobby.goalCooldown = C.GOAL_COOLDOWN;
-    io.emit('goal', { scorer, score: { ...lobby.score } });
+    io.emit('goal', { scorer, score: { ...lobby.score }, isWinningGoal });
   }
 }
 
@@ -366,8 +461,22 @@ function buildState() {
 function endMatch() {
   const { red, blue } = lobby.score;
   const winner = red > blue ? 'red' : blue > red ? 'blue' : 'draw';
+
+  const leaderboard = [...lobby.players.values()]
+    .filter(p => p.team !== 'spectator')
+    .map(p => ({
+      name:     p.name,
+      team:     p.team,
+      rating:   Math.round(p.rating * 10) / 10,
+      goals:    p.goals,
+      ownGoals: p.ownGoals,
+      passes:   p.passes,
+      shots:    p.shots,
+    }))
+    .sort((a, b) => b.rating - a.rating);
+
   lobby.phase = 'match_end';
-  io.emit('match_end', { winner, score: { ...lobby.score } });
+  io.emit('match_end', { winner, score: { ...lobby.score }, leaderboard });
   io.emit('game_state', buildState());
   setTimeout(() => {
     lobby.phase = 'lobby';
@@ -375,7 +484,7 @@ function endMatch() {
     lobby.matchTicks = 0;
     resetPositions();
     io.emit('game_state', buildState());
-  }, 5000);
+  }, 8000);
 }
 
 // ─── Game Loop ────────────────────────────────────────────────────────────────
@@ -447,6 +556,15 @@ setInterval(() => {
 
   checkGoal();
 
+  // No-touch cezası: 10 saniye top değmezse her saniye -0.1
+  const NO_TOUCH_THRESHOLD = 10 * C.TICK_RATE;
+  for (const player of active) {
+    player.noTouchTicks++;
+    if (player.noTouchTicks > NO_TOUCH_THRESHOLD) {
+      addRating(player, -0.1 / C.TICK_RATE);
+    }
+  }
+
   io.emit('game_state', buildState());
 
 }, 1000 / C.TICK_RATE);
@@ -498,6 +616,7 @@ io.on('connection', (socket) => {
       right: !!inp.right,
       space: !!inp.space,
       shift: !!inp.shift,
+      kick:  !!inp.kick,
     };
   });
 
@@ -513,6 +632,7 @@ io.on('connection', (socket) => {
     lobby.settings.timeLimit = Math.max(0, parseInt(timeLimit) || 0);
     lobby.settings.goalLimit = Math.max(0, parseInt(goalLimit) || 0);
     lobby.matchTicks = 0;
+    resetMatchStats();
     resetPositions();
     lobby.phase = 'playing';
     io.emit('game_state', buildState());
